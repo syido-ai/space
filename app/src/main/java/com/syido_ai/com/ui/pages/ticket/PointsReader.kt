@@ -38,6 +38,7 @@ internal class PointsReader(
     private val panel: ImportSheet,
 ) {
     private val visited = mutableSetOf<Pair<String, Int>>()
+    private var readingList = false
     private var failures = 0
     private var entryFailures = 0
 
@@ -237,57 +238,23 @@ internal class PointsReader(
             nodes
         }
 
-    private suspend fun closeDetail(detail: Node): Boolean {
-        val label = detail.label()
-        val windowId = detail.windowId
-        var previous: Rect? = null
-        var tapArea: Rect? = null
+    private suspend fun closeDetail(detail: Node): List<Node> {
         panel.status = "正在识别积分明细"
-        // WebView先返回文字再完成布局，每次重新读取卡片与遮罩的实际边界
-        val ready = waitFor { nodes ->
-            val root = nodes.first()
-            val current = nodes.detail()
-            if (current == null) {
-                previous = null
-                return@waitFor nodes.entries().isNotEmpty()
+        currentCoroutineContext().ensureActive()
+        // 只在原详情仍处于前台时返回，避免用户已关闭详情后再次退出
+        val current = page().detail()
+        if (current != null) {
+            check(current.windowId == detail.windowId && current.label() == detail.label()) {
+                "积分详情已变化，已停止返回"
             }
-            check(root.windowId == windowId && current.label() == label) { "积分详情已变化，已停止点击" }
-            val card = current.bounds()
-            val mask = current.parent?.bounds()
-            if (mask == null || card.isEmpty || !mask.intersect(root.bounds()) || !mask.contains(card)) {
-                previous = null
-                return@waitFor false
+            check(service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)) {
+                "未能关闭积分详情"
             }
-            // 连续两次位置一致才点击上方遮罩，避免点到动画中的详情
-            mask.bottom = card.top
-            val stable = !mask.isEmpty && card == previous
-            previous = card
-            if (stable) tapArea = mask
-            stable
+            Log.d("TicketImport", "积分详情已发送系统返回")
         }
-        if (ready == null) return false
-        val mask = tapArea ?: return true
-        // 详情卡片的父容器旁有一个空白、全屏、可点击的遮罩节点
-        val card = ready.detail() ?: return false
-        val container = card.parent
-        val backdrop = ready.firstOrNull {
-            it != container && it.parent == container?.parent && it.isClickable &&
-                it.childCount == 0 && it.label().isBlank() && it.bounds() == container?.bounds()
-        }
-        if (backdrop?.performAction(Node.ACTION_CLICK) == true) {
-            Log.d("TicketImport", "详情遮罩ACTION_CLICK=true")
-            return true
-        }
-        panel.withTapArea {
-            val current = page().detail()
-            check(current != null && current.windowId == windowId &&
-                current.label() == label && current.bounds() == previous) {
-                "积分详情已变化，已停止点击"
-            }
-            tapCenter(mask)
-        }
-        Log.d("TicketImport", "已点击详情遮罩")
-        return true
+        return waitFor {
+            it.detail() == null && (it.memberEntry() != null || it.entries().isNotEmpty() || it.emptyPoints())
+        } ?: error("积分详情未关闭")
     }
 
     private fun List<Node>.memberEntry(): Node? {
@@ -346,7 +313,7 @@ internal class PointsReader(
         while (true) {
             currentCoroutineContext().ensureActive()
             try {
-                return openList(force || entryFailures > 0)
+                return openList(force && entryFailures == 0, entryFailures > 0)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: IllegalStateException) {
@@ -360,23 +327,36 @@ internal class PointsReader(
         }
     }
 
-    private suspend fun openList(force: Boolean): Node {
-        var nodes = page()
-        if (!force && (nodes.entries().isNotEmpty() || nodes.detail() != null)) return nodes.first()
-        // 详情必须先点遮罩，不能用返回键直接关闭
-        nodes.detail()?.let { detail ->
-            check(closeDetail(detail)) { "未能定位积分详情" }
-            nodes = waitFor { it.detail() == null && (it.emptyPoints() ||
-                it.entries().isNotEmpty() || it.memberEntry() != null) }
-                ?: error("积分详情未关闭")
+    private fun List<Node>.recognizedPage() =
+        detail() != null || entries().isNotEmpty() || emptyPoints() || memberEntry() != null
+
+    /** 切页时节点可能短暂缺失，重试前等到能够确定当前页面 */
+    private suspend fun openList(force: Boolean, retry: Boolean): Node {
+        val root = service.freshRoot()
+        check(root == null || root.packageName == "com.MobileTicket") { "已离开12306，停止导入" }
+        var nodes = root?.flatten()?.takeIf { it.recognizedPage() }
+            ?: waitFor { it.recognizedPage() }
+            ?: error("5秒内未识别到铁路会员页、积分页或积分详情")
+        // 详情可能覆盖仍能读取的列表，优先判断详情
+        val detail = nodes.detail()
+        if (detail != null) {
+            if (!force && !readingList && !retry) return nodes.first()
+            Log.d("TicketImport", "识别到积分详情，返回后重新判断页面")
+            nodes = closeDetail(detail)
+        }
+        if (!force && nodes.entries().isNotEmpty()) {
+            Log.d("TicketImport", "识别到可读积分列表，继续识别")
+            return nodes.first()
         }
         val member = nodes.memberEntry()?.takeIf { nodes.entries().isEmpty() && nodes.detail() == null }
+        if (member != null) Log.d("TicketImport", "识别到铁路会员页，直接进入乘车积分")
         if (member == null && (nodes.emptyPoints() || force && nodes.entries().isNotEmpty())) {
             delay(PagePollMillis * 2)
             val current = page()
-            if (!force && current.entries().isNotEmpty()) return current.first()
+            if (!force && current.detail() == null && current.entries().isNotEmpty()) return current.first()
             val confirmed = current.emptyPoints() || force && current.entries().isNotEmpty()
-            if (current.first().windowId == nodes.first().windowId && current.detail() == null && confirmed) {
+            if (current.first().windowId == nodes.first().windowId && current.detail() == null &&
+                current.memberEntry() == null && confirmed) {
                 check(service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)) {
                     "未能返回铁路会员页"
                 }
@@ -402,7 +382,7 @@ internal class PointsReader(
             }
         }
         Log.d("TicketImport", "已点击铁路会员页的乘车积分")
-        return waitFor { it.entries().isNotEmpty() }?.first()
+        return waitFor { it.detail() == null && it.entries().isNotEmpty() }?.first()
             ?: error("进入乘车积分后5秒内未读取到列表")
     }
 
@@ -412,15 +392,17 @@ internal class PointsReader(
         onDetail: (PointsTicket, Int?, Int) -> Unit,
     ) {
         var nodes = root.flatten()
-        if (visited.isNotEmpty() && nodes.detail() != null) {
-            nodes = enterPoints(force = true).flatten()
+        if (readingList && nodes.detail() != null) {
+            nodes = enterPoints().flatten()
         }
         nodes.detail()?.let {
             panel.total = 1
             onDetail(PointsTicket.parse(it.label()) ?: error("积分详情解析失败"), null, 1)
             return
         }
+        readingList = true
         while (true) {
+            var refreshList = true
             try {
                 if (readList(nodes, onDetail)) return
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -428,10 +410,12 @@ internal class PointsReader(
             } catch (e: IllegalStateException) {
                 if (failures >= 3) throw e
                 failures++
+                // 首次失败先利用已恢复的列表，连续失败再重新进入
+                refreshList = failures > 1
                 Log.w("TicketImport", "识别积分失败，第${failures}次恢复：${e.message}")
             }
             // 独立执行重进，耗尽重进次数后直接交给上层保存已有结果
-            nodes = enterPoints(force = true).flatten()
+            nodes = enterPoints(force = refreshList).flatten()
         }
     }
 
@@ -490,11 +474,7 @@ internal class PointsReader(
                 .replace(",", "").trim().removePrefix("-").toIntOrNull()
             onDetail(ticket, points, count)
             // 查询已在后台运行，直接关闭详情并读取下一条
-            check(closeDetail(detail)) { "5秒内无法定位积分详情" }
-            // 只确认详情关闭，不等待原页恢复明细
-            waitFor {
-                it.detail() == null && (it.entries().isNotEmpty() || it.emptyPoints() || it.memberEntry() != null)
-            } ?: error("积分列表未恢复")
+            closeDetail(detail)
             return false
         }
         return true
