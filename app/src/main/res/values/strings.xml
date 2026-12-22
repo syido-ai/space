@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name">Space</string>
+    <string name="ticket">Train tickets</string>
+    <string name="ticket_launcher_name">Ticket Wallet</string>
+    <string name="back">Back</string>
+    <string name="import_description">点击控制中心的「车票」后，读取12306「本人车票」或「我的积分」。积分导入会逐条打开、关闭乘车积分详情并滚动列表，向RailLog查询车次时刻表。导入进度显示在悬浮窗中，车票保存在本机。</string>
+</resources>
+
+

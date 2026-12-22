@@ -1,0 +1,3 @@
+[submodule "docs/ticket"]
+	path = docs/ticket
+	url = https://github.com/syido-ai/space-ticket.git

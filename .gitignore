@@ -1,0 +1,55 @@
+# 本地开发环境
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
+local.properties
+.gradle/
+.kotlin/
+.externalNativeBuild/
+.cxx/
+
+# 构建与发布产物
+build/
+/app/release/
+/captures/
+*.apk
+*.aab
+*.apks
+
+# 本地签名与凭据
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.key
+*.pem
+keystore.properties
+signing.properties
+key.properties
+secrets.properties
+.env
+.env.*
+!.env.example
+
+# 本地助手文件
+AGENT.md
+AGENTS.md
+/docs/ai/
+/memory/
+
+# 设备导出、车票数据和本地归档
+/window*.xml
+/uidump*.xml
+/*.zip
+*.log
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# Python脚本环境
+__pycache__/
+*.py[cod]
+.venv/
