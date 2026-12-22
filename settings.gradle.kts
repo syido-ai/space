@@ -22,5 +22,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Space"
+rootProject.name = "空间站"
 include(":app")

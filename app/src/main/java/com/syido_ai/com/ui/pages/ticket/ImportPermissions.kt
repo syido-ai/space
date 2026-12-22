@@ -35,7 +35,7 @@ internal fun ImportPermissions(onDismiss: () -> Unit) {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 ListField {
-                    SettingItem("无障碍服务", "找到应用「应用空间」并开启", access) {
+                    SettingItem("无障碍服务", "找到应用「空间站」并开启", access) {
                         context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                     }
                 }

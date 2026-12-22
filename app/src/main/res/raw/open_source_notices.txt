@@ -12,7 +12,7 @@ Sources: https://github.com/JetBrains/kotlin
 Material Symbols Rounded
 Copyright 2026 Google LLC. All Rights Reserved.
 Source: https://github.com/google/material-design-icons
-Modified in Space: the bundled font is subsetted and the Confirmation Number
+Modified in 空间站: the bundled font is subsetted and the Confirmation Number
 glyph is also packaged as an Android vector drawable.
 
 The projects listed above are available under the Apache License, Version 2.0.
@@ -224,7 +224,7 @@ The full license text follows.
 
 Nimbus Roman Regular
 (URW)++,Copyright 2014 by (URW)++ Design & Development
-Modified in Space: subsetted to printable ASCII (U+0020–U+007E).
+Modified in 空间站: subsetted to printable ASCII (U+0020–U+007E).
 Upstream font source and related files, release 20200910:
 https://github.com/ArtifexSoftware/urw-base35-fonts/tree/20200910
 To regenerate from the release's fonts/NimbusRoman-Regular.otf using fontTools:

@@ -2,7 +2,7 @@
   <img src="docs/icon.png" style="width: 80px; height: 80px;"/>
 </div>
 
-# <div align="center">应用空间</div>
+# <div align="center">空间站</div>
 
 <div align="center">一个安卓工具集合，集成了一些AI生成的小应用，不定期增加内容</div>
 

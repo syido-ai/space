@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">应用空间</string>
+    <string name="app_name">空间站</string>
     <string name="ticket">车票</string>
     <string name="ticket_launcher_name">票夹</string>
     <string name="back">返回</string>

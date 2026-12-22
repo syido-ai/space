@@ -181,9 +181,9 @@ internal fun TicketImportGuide(onDismiss: () -> Unit) {
 
                     when (current) {
                         1 -> {
-                            Text("点击“辅助功能/已下载的应用/应用空间/启用「应用空间」”")
+                            Text("点击“已下载的应用（在页面的最下面）/空间站/启用「空间站」”")
                             ListField {
-                                SettingItem("无障碍服务", "找到应用「应用空间」并开启", access) {
+                                SettingItem("无障碍服务", "找到应用「空间站」并开启", access) {
                                     context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                                 }
                             }

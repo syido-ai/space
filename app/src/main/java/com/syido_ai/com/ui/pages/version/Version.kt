@@ -93,7 +93,7 @@ fun VersionPage(onBack: (() -> Unit)? = null) {
                 Text("票夹", style = MaterialTheme.typography.headlineSmall)
                 Text("by syido · v1.0", style = MaterialTheme.typography.bodyMedium)
                 Text(
-                    "此程序是「应用空间」的一部分",
+                    "此程序是「空间站」的一部分",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

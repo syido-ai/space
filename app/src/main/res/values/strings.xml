@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Space</string>
+    <string name="app_name">空间站</string>
     <string name="ticket">Train tickets</string>
     <string name="ticket_launcher_name">Ticket Wallet</string>
     <string name="back">Back</string>
