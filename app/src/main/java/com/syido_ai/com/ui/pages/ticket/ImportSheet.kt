@@ -310,7 +310,7 @@ internal class ImportSheet(
                 Button(
                     onClick = if (close) onClose else onWallet,
                     enabled = finished || retry != null,
-                ) { Text(if (close) "关闭" else "回到票夹") }
+                ) { Text(if (close) "关闭" else "完成") }
             }
         }
     }

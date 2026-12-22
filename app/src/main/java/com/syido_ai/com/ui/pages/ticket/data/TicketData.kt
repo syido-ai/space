@@ -93,13 +93,22 @@ abstract class TicketDao {
     protected abstract suspend fun update(row: TrainTicket): Int
 
     @Query("""SELECT * FROM TrainTicket WHERE trashed = 0 AND code = :code
+        AND origin = :origin AND destination = :destination
         AND start >= :day AND start < :next ORDER BY id DESC LIMIT 1""")
-    protected abstract suspend fun find(code: String, day: Long, next: Long): TrainTicket?
+    protected abstract suspend fun find(
+        code: String,
+        origin: String,
+        destination: String,
+        day: Long,
+        next: Long,
+    ): TrainTicket?
 
     private suspend fun match(row: TrainTicket): TrainTicket? {
         val day = row.departureDate()
         return find(
             row.code,
+            row.origin,
+            row.destination,
             day.atStartOfDay(ticketZone).toInstant().toEpochMilli(),
             day.plusDays(1).atStartOfDay(ticketZone).toInstant().toEpochMilli(),
         )
@@ -109,7 +118,9 @@ abstract class TicketDao {
     open suspend fun edit(original: TrainTicket, edited: TrainTicket) {
         // 回收站恢复的同程副本仍可独立编辑
         val row = edited.copy(code = edited.code.trim().uppercase())
-        if (original.code != row.code || original.departureDate() != row.departureDate()) {
+        if (original.code != row.code || original.departureDate() != row.departureDate() ||
+            original.origin != row.origin || original.destination != row.destination
+        ) {
             check(match(row) == null) { "已有相同行程的车票" }
         }
         val changed = row.copy(id = original.id, importedAt = original.importedAt, modifiedAt = System.currentTimeMillis())
@@ -118,7 +129,7 @@ abstract class TicketDao {
 
     @Transaction
     open suspend fun save(rows: List<TrainTicket>): Int {
-        // 按出发日期和车次去重，所有编号仅供留存
+        // 出发日期、车次和起终点站都相同才去重
         var skipped = 0
         for (incoming in rows) {
             val row = incoming.copy(code = incoming.code.trim().uppercase())
@@ -192,7 +203,8 @@ object TicketParser {
                         order.find(normalized)?.groupValues?.get(1).orEmpty(),
                         start.toInstant().toEpochMilli(), g[1], g[2], g[3],
                         (if (end < start) end.plusDays(1) else end).toInstant().toEpochMilli(),
-                        g[6], seat.first(), pointsSeat(seat.getOrNull(1).orEmpty().replace(" ", "")),
+                        g[6], seat.first(),
+                        pointsSeat(seat.getOrNull(1).orEmpty().replace(" ", ""), seat.first()),
                         g[8].toBigDecimal().movePointRight(2).intValueExact(),
                     )
                 }

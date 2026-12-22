@@ -22,10 +22,17 @@ private val dayFormat = DateTimeFormatter.ofPattern("yyyy.M.d", java.util.Locale
 private val clockFormat = DateTimeFormatter.ofPattern("H:mm", java.util.Locale.ROOT)
 
 private val paddedSeatNumber = Regex("""(?<=车)0([0-9]{2})(?![0-9])""")
+private val berthNumber = Regex("""(?<=车)(?:0[0-9]{3}|[0-9]{1,3})(?![0-9])""")
 private val standingSeat = Regex("""(?:^|,)(?:([^,\s()（）]+)\s*[(（]\s*)?(无座|无票)\s*[)）]?[, \s]*(\d+)\s*车厢""")
 
-/** 去掉三位座号的一个前导零，保留车厢、字母和铺位 */
-internal fun pointsSeat(seat: String): String = paddedSeatNumber.replace(seat, "$1")
+/** 普通座号去掉一个前导零，卧铺号码保留三位 */
+internal fun pointsSeat(seat: String, type: String): String = if ('卧' in type) {
+    berthNumber.replace(seat) { match ->
+        match.value.takeLast(3).padStart(3, '0')
+    }
+} else {
+    paddedSeatNumber.replace(seat, "$1")
+}
 
 /** 积分明细不保留乘车人，无积分数值时用负值表示未知票价 */
 internal data class PointsTicket(
@@ -52,7 +59,7 @@ internal data class PointsTicket(
             return PointsTicket(
                 after("订单号").orEmpty(), after("车次") ?: return null, date,
                 after("出发站") ?: return null, after("到达站") ?: return null,
-                type, pointsSeat(seat),
+                type, pointsSeat(seat, type),
             )
         }
     }

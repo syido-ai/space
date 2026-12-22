@@ -162,7 +162,7 @@ private suspend fun recognize(
     val ticket = PointsTicket(
         field("orderId"), field("code").uppercase(), LocalDate.parse(field("date")),
         field("origin").removeSuffix("站"), field("destination").removeSuffix("站"),
-        field("type"), pointsSeat(field("seat")),
+        field("type"), pointsSeat(field("seat"), field("type")),
     )
     if (ticket.code.isBlank() || ticket.origin.isBlank() || ticket.destination.isBlank()) {
         scanFailure("未读到车次或站名")

@@ -133,6 +133,7 @@ internal class PointsReader(
                     Log.d("TicketImport", "ACTION_SCROLL_FORWARD翻页后列表已移动")
                     return it
                 }
+                if (target == null) break
             }
         }
         if (target == null && current.none { it.isScrollable }) return null
@@ -168,6 +169,11 @@ internal class PointsReader(
             changed(1_600L)?.let {
                 Log.d("TicketImport", "面板上方第${attempt}次短滑后列表已移动")
                 return it
+            }
+            // 探测是否还有下一页时最多发一次手势，避免到底后反复滑动
+            if (target == null) {
+                val latest = checkedList(windowId)
+                return latest.takeIf { it.entries().map { entry -> entry.label() to entry.bounds() } != before }
             }
         }
         val latest = checkedList(windowId)

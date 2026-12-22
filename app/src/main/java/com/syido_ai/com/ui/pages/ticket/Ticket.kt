@@ -61,9 +61,9 @@ internal fun Ticket() {
     // 导入完成后由Room自动刷新卡包
     val rows = remember(context) {
         TicketDb.get(context).tickets().observe().map { tickets ->
-            // 展示旧票时也统一三位座号的格式
+            // 展示旧票时也统一座号格式
             tickets.asReversed().map { ticket ->
-                val seat = pointsSeat(ticket.seat)
+                val seat = pointsSeat(ticket.seat, ticket.type)
                 if (seat == ticket.seat) ticket else ticket.copy(seat = seat)
             }
         }
