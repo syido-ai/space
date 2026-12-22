@@ -141,7 +141,6 @@ private fun TicketFace(
     val (titleSize, textSize, pinyinSize, hintSize) = with(LocalDensity.current) {
         listOf(18.dp.toSp(), 12.dp.toSp(), 11.dp.toSp(), 9.dp.toSp())
     }
-    val seatFSize = with(LocalDensity.current) { 10.dp.toSp() }
     val (year, month, day, time) = Instant.ofEpochMilli(startTime)
         .atZone(RailwayZone)
         .format(TicketDateFormat)
@@ -198,16 +197,8 @@ private fun TicketFace(
                     Spacer(Modifier.width(36.dp))
                     TicketTextRuns.findAll(seat).forEach { run ->
                         val text = run.value
-                        if (text.first().code in 0x20..0x7E && text.endsWith('F')) {
-                            // 将缩小后的F与座位数字垂直居中
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                TicketLabel(text.dropLast(1), textSize)
-                                TicketLabel("F", seatFSize)
-                            }
-                        } else {
-                            val size = if (text == "无座" || text.first().code in 0x20..0x7E) textSize else hintSize
-                            TicketLabel(text, size)
-                        }
+                        val size = if (text == "无座" || text.first().code in 0x20..0x7E) textSize else hintSize
+                        TicketLabel(text, size)
                     }
                 }
 

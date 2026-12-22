@@ -11,6 +11,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Toast
 import com.syido_ai.com.MainActivity
 import com.syido_ai.com.ui.pages.ticket.data.TicketDb
+import com.syido_ai.com.ui.pages.ticket.data.AutomaticImport
 import com.syido_ai.com.ui.pages.ticket.data.TicketParser
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Semaphore
@@ -197,7 +198,7 @@ class TicketService : AccessibilityService() {
                             if (panel.stopped) return@launch
                             withContext(Dispatchers.IO) { timetable.resolve(ticket, points, birth) }
                         } ?: return@launch
-                        val skipped = dao.save(listOf(row))
+                        val skipped = dao.save(listOf(row), panel.importSessionId, AutomaticImport)
                         panel.imported += 1 - skipped
                         panel.duplicates += skipped
                         pending.remove(index)
@@ -259,7 +260,7 @@ class TicketService : AccessibilityService() {
                 panel.status = "正在保存车票"
                 panel.latest = rows.last()
                 try {
-                    val skipped = dao.save(rows)
+                    val skipped = dao.save(rows, panel.importSessionId, AutomaticImport)
                     panel.imported = rows.size - skipped
                     panel.duplicates = skipped
                     reader.resetFailures()

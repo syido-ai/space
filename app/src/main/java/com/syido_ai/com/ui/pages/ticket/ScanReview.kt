@@ -22,6 +22,7 @@ import com.syido_ai.com.ui.component.ListField
 import com.syido_ai.com.ui.component.Page
 import com.syido_ai.com.ui.component.Symbol
 import com.syido_ai.com.ui.pages.ticket.component.*
+import com.syido_ai.com.ui.pages.ticket.data.ScanImport
 import com.syido_ai.com.ui.pages.ticket.data.TicketDb
 import com.syido_ai.com.ui.pages.ticket.data.TrainTicket
 import com.syido_ai.com.ui.theme.Spacing
@@ -131,7 +132,7 @@ private fun ReviewSheet(queue: ScanQueue, selected: ScanEntry) {
                 failed = false
                 scope.launch {
                     try {
-                        TicketDb.get(context).tickets().save(listOf(ticket))
+                        TicketDb.get(context).tickets().save(listOf(ticket), queue.importSessionId, ScanImport)
                         val next = queue.items.dropWhile { it !== entry }.drop(1).firstOrNull { it.result != null }
                         queue.items.remove(entry)
                         queue.reviewing = next

@@ -2,6 +2,8 @@ package com.syido_ai.com.ui.pages.ticket.data
 
 import android.content.Context
 import androidx.room.*
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 import org.xml.sax.Attributes
 import org.xml.sax.InputSource
@@ -14,6 +16,8 @@ import java.time.ZoneId
 import javax.xml.parsers.SAXParserFactory
 
 private val ticketZone = ZoneId.of("Asia/Shanghai")
+internal const val AutomaticImport = 1
+internal const val ScanImport = 2
 
 private fun TrainTicket.departureDate() = Instant.ofEpochMilli(start).atZone(ticketZone).toLocalDate()
 
@@ -36,11 +40,20 @@ data class TrainTicket(
     @ColumnInfo(defaultValue = "0") val estimated: Boolean = false,
     @ColumnInfo(defaultValue = "0") val deletedAt: Long = 0,
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    @ColumnInfo(defaultValue = "0") val importType: Int = 0,
+    @ColumnInfo(defaultValue = "0") val importBatch: Long = 0,
 )
 
 /** 保存最近分配的删除批次号，恢复车票后也继续递增 */
 @Entity
 internal data class TicketTrashCounter(@PrimaryKey val id: Int, val value: Long)
+
+/** 首次入库时为导入会话分配持久化批次号 */
+@Entity(indices = [Index(value = ["sessionId"], unique = true)])
+internal data class TicketImportBatch(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val sessionId: String,
+)
 
 @Dao
 abstract class TicketDao {
@@ -64,6 +77,12 @@ abstract class TicketDao {
         advanceTrashCounter()
         return currentTrashOrder()
     }
+
+    @Query("INSERT OR IGNORE INTO TicketImportBatch (sessionId) VALUES (:sessionId)")
+    protected abstract suspend fun ensureImportBatch(sessionId: String)
+
+    @Query("SELECT id FROM TicketImportBatch WHERE sessionId = :sessionId")
+    protected abstract suspend fun findImportBatch(sessionId: String): Long?
 
     @Query("UPDATE TrainTicket SET trashed = :order, deletedAt = :now, modifiedAt = :now WHERE id = :id AND trashed = 0")
     protected abstract suspend fun moveToTrash(id: Long, order: Long, now: Long): Int
@@ -123,20 +142,35 @@ abstract class TicketDao {
         ) {
             check(match(row) == null) { "已有相同行程的车票" }
         }
-        val changed = row.copy(id = original.id, importedAt = original.importedAt, modifiedAt = System.currentTimeMillis())
+        val changed = row.copy(
+            id = original.id,
+            importedAt = original.importedAt,
+            modifiedAt = System.currentTimeMillis(),
+            importType = original.importType,
+            importBatch = original.importBatch,
+        )
         check(update(changed) == 1) { "原车票已变更" }
     }
 
     @Transaction
-    open suspend fun save(rows: List<TrainTicket>): Int {
+    open suspend fun save(rows: List<TrainTicket>, sessionId: String, importType: Int): Int {
         // 出发日期、车次和起终点站都相同才去重
         var skipped = 0
+        var batch: Long? = null
         for (incoming in rows) {
             val row = incoming.copy(code = incoming.code.trim().uppercase())
             val old = match(row)
             if (old == null) {
+                // 与首张新票在同一事务中登记批次，重复票不会单独占号
+                val batchId = batch ?: findOrCreateImportBatch(sessionId).also { batch = it }
                 val now = System.currentTimeMillis()
-                insert(row.copy(id = 0, importedAt = now, modifiedAt = now))
+                insert(row.copy(
+                    id = 0,
+                    importedAt = now,
+                    modifiedAt = now,
+                    importType = importType,
+                    importBatch = batchId,
+                ))
                 continue
             }
             skipped++
@@ -151,25 +185,60 @@ abstract class TicketDao {
                     end = row.end ?: old.end,
                     importedAt = old.importedAt,
                     modifiedAt = old.modifiedAt,
+                    importType = old.importType,
+                    importBatch = old.importBatch,
                 )
             }.copy(orderId = old.orderId.ifBlank { row.orderId })
             if (merged != old) update(merged.copy(modifiedAt = System.currentTimeMillis()))
         }
         return skipped
     }
+
+    private suspend fun findOrCreateImportBatch(sessionId: String): Long {
+        return findImportBatch(sessionId) ?: run {
+            ensureImportBatch(sessionId)
+            checkNotNull(findImportBatch(sessionId))
+        }
+    }
 }
 
-@Database(entities = [TrainTicket::class, TicketTrashCounter::class], version = 1, exportSchema = false)
+@Database(
+    entities = [TrainTicket::class, TicketTrashCounter::class, TicketImportBatch::class],
+    version = 2,
+    exportSchema = false,
+)
 abstract class TicketDb : RoomDatabase() {
     abstract fun tickets(): TicketDao
 
     companion object {
         private var instance: TicketDb? = null
+        private val migration1To2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // v1到v2时，应用还没有发布，故如此适配
+                val cutoff = LocalDate.of(2025, 12, 22).atStartOfDay(ticketZone).toInstant().toEpochMilli()
+                db.execSQL("ALTER TABLE TrainTicket ADD COLUMN importType INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE TrainTicket ADD COLUMN importBatch INTEGER NOT NULL DEFAULT 0")
+                db.execSQL(
+                    """CREATE TABLE TicketImportBatch (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        sessionId TEXT NOT NULL
+                    )""",
+                )
+                db.execSQL("CREATE UNIQUE INDEX index_TicketImportBatch_sessionId ON TicketImportBatch (sessionId)")
+                db.execSQL("INSERT INTO TicketImportBatch (id, sessionId) VALUES (1, 'legacy-automatic'), (2, 'legacy-scan')")
+                db.execSQL(
+                    """UPDATE TrainTicket SET
+                        importType = CASE WHEN start < ? THEN $AutomaticImport ELSE $ScanImport END,
+                        importBatch = CASE WHEN start < ? THEN 1 ELSE 2 END""",
+                    arrayOf(cutoff, cutoff),
+                )
+            }
+        }
 
         @Synchronized
         fun get(context: Context) = instance ?: Room.databaseBuilder(
             context.applicationContext, TicketDb::class.java, "tickets-v1.db"
-        ).build().also { instance = it }
+        ).addMigrations(migration1To2).build().also { instance = it }
     }
 }
 

@@ -10,6 +10,7 @@ import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
+import java.util.UUID
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.OnBackPressedDispatcherOwner
 import androidx.activity.setViewTreeOnBackPressedDispatcherOwner
@@ -45,6 +46,7 @@ internal class ImportSheet(
     private val onClose: () -> Unit,
     private val onWallet: () -> Unit,
 ) : SavedStateRegistryOwner, OnBackPressedDispatcherOwner {
+    val importSessionId: String = UUID.randomUUID().toString()
     override val onBackPressedDispatcher = OnBackPressedDispatcher()
     private val view = ComposeView(context)
     private val window = TicketWindow(context, view)

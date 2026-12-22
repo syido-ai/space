@@ -18,6 +18,7 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.util.UUID
 
 private val zone = ZoneId.of("Asia/Shanghai")
 private val clock = DateTimeFormatter.ofPattern("H:mm", java.util.Locale.ROOT)
@@ -33,6 +34,7 @@ internal class ScanEntry(val photo: ByteArray, val thumb: Bitmap, var model: Str
 
 /** 队列只随扫描导航项存活，转屏时继续识别 */
 internal class ScanQueue : ViewModel() {
+    val importSessionId: String = UUID.randomUUID().toString()
     val items = mutableStateListOf<ScanEntry>()
     var taking by mutableStateOf(false)
     var captureFailed by mutableStateOf(false)
