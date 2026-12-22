@@ -26,15 +26,14 @@ import java.time.temporal.ChronoUnit
 private val ArrivalOptions = listOf("当日到达", "次日到达", "后日到达")
 
 /** 草稿与数据库隔离，重置只需从原票重新构造 */
-internal class TicketDraft(private val original: TrainTicket, missingArrival: Boolean = false) {
-    var arrivalRequired by mutableStateOf(missingArrival || original.end == null)
+internal class TicketDraft(private val original: TrainTicket) {
     private val departure = Instant.ofEpochMilli(original.start).atZone(RailwayZone)
     var origin by mutableStateOf(original.origin)
     var destination by mutableStateOf(original.destination)
     var date by mutableStateOf(departure.toLocalDate())
     var start by mutableStateOf(departure.toLocalTime())
     private val end = original.end?.let { Instant.ofEpochMilli(it).atZone(RailwayZone) }
-    var arrival by mutableStateOf(end?.toLocalTime() ?: LocalTime.MIDNIGHT)
+    var arrival by mutableStateOf(end?.toLocalTime())
     var day by mutableIntStateOf(
         end?.let { ChronoUnit.DAYS.between(departure.toLocalDate(), it.toLocalDate()).toInt() } ?: 0
     )
@@ -48,8 +47,8 @@ internal class TicketDraft(private val original: TrainTicket, missingArrival: Bo
             runCatching { it.intValueExact() }.getOrNull()
         }
     val priceValid get() = (original.cents < 0 && price.isBlank()) || (cents ?: -1) >= 0
-    val valid get() = !arrivalRequired && origin.isNotBlank() && destination.isNotBlank() && priceValid &&
-        (day > 0 || arrival >= start)
+    val arrivalBeforeDeparture get() = day == 0 && arrival?.let { it < start } == true
+    val valid get() = origin.isNotBlank() && destination.isNotBlank() && priceValid && !arrivalBeforeDeparture
 
     fun ticket(): TrainTicket {
         // 保留订单号、车次及未在详情中展示的购票信息
@@ -57,7 +56,7 @@ internal class TicketDraft(private val original: TrainTicket, missingArrival: Bo
             origin = origin.trim(),
             destination = destination.trim(),
             start = date.atTime(start).atZone(RailwayZone).toInstant().toEpochMilli(),
-            end = date.plusDays(day.toLong()).atTime(arrival).atZone(RailwayZone).toInstant().toEpochMilli(),
+            end = arrival?.let { date.plusDays(day.toLong()).atTime(it).atZone(RailwayZone).toInstant().toEpochMilli() },
             seat = seat,
             cents = cents ?: original.cents,
             estimated = original.estimated && cents == original.cents,
@@ -94,16 +93,14 @@ internal fun TicketEditor(draft: TicketDraft, modifier: Modifier = Modifier) {
             }
             PickerField(
                 label = "到达时间",
-                value = if (draft.arrivalRequired) "请选择" else draft.arrival.format(DetailTime),
+                value = draft.arrival?.format(DetailTime) ?: "请选择",
                 modifier = Modifier.weight(1f),
             ) { editingDeparture = false }
         }
         PickerField("出发日期", draft.date.format(DetailDate), Modifier.fillMaxWidth(), trailing = { ArrivalMenu(draft) },) {
             dateOpen = true
         }
-        if (draft.arrivalRequired) {
-            Text("未查到到达时间，请手动选择时刻和到达日", color = MaterialTheme.colorScheme.error)
-        } else if (draft.day == 0 && draft.arrival < draft.start) {
+        if (draft.arrivalBeforeDeparture) {
             Text("到达时间早于出发时间，请调整到达日或时刻", color = MaterialTheme.colorScheme.error)
         }
         Row(horizontalArrangement = gap) {
@@ -141,7 +138,7 @@ internal fun TicketEditor(draft: TicketDraft, modifier: Modifier = Modifier) {
         ) { DatePicker(state) }
     }
     editingDeparture?.let { departure ->
-        val time = if (departure) draft.start else draft.arrival
+        val time = if (departure) draft.start else draft.arrival ?: LocalTime.MIDNIGHT
         val hour = rememberScrollFieldState(24, time.hour)
         val minute = rememberScrollFieldState(60, time.minute)
         // 使用Material默认的大号数字项，确认时直接读取滚动列的选中值
@@ -155,10 +152,7 @@ internal fun TicketEditor(draft: TicketDraft, modifier: Modifier = Modifier) {
                 TextButton(
                     onClick = {
                         val selected = LocalTime.of(hour.selectedOption, minute.selectedOption)
-                        if (departure) draft.start = selected else {
-                            draft.arrival = selected
-                            draft.arrivalRequired = false
-                        }
+                        if (departure) draft.start = selected else draft.arrival = selected
                         editingDeparture = null
                     },
                 ) { Text("确定") }

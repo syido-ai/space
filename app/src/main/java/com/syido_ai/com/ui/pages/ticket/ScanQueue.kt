@@ -29,7 +29,6 @@ internal class ScanEntry(val photo: ByteArray, val thumb: Bitmap, var model: Str
     var running by mutableStateOf(false)
     var error by mutableStateOf<String?>(null)
     var result by mutableStateOf<TrainTicket?>(null)
-    var missingArrival by mutableStateOf(false)
 }
 
 /** 队列只随扫描导航项存活，转屏时继续识别 */
@@ -69,14 +68,12 @@ internal class ScanQueue : ViewModel() {
                 val item = items.firstOrNull { it.result == null && it.error == null } ?: break
                 item.running = true
                 try {
-                    val (row, missing) = if (item.mock || settings.mock) {
+                    item.result = if (item.mock || settings.mock) {
                         delay(5000)
-                        mockTicket(mockIndex++) to false
+                        mockTicket(mockIndex++)
                     } else {
                         withContext(Dispatchers.IO) { recognize(item.photo, settings, item.model, rail) }
                     }
-                    item.missingArrival = missing
-                    item.result = row
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -156,7 +153,7 @@ private fun request(photo: ByteArray, settings: ScanSettings, model: String): JS
 
 private suspend fun recognize(
     photo: ByteArray, settings: ScanSettings, model: String, rail: RailLog,
-): Pair<TrainTicket, Boolean> {
+): TrainTicket {
     val json = request(photo, settings, model)
     fun field(name: String) = if (json.isNull(name)) "" else json.optString(name).trim()
     val ticket = PointsTicket(
@@ -188,5 +185,5 @@ private suspend fun recognize(
     return TrainTicket(
         ticket.order, start, ticket.code, ticket.origin, ticket.destination,
         end, "", ticket.type, ticket.seat, cents,
-    ) to (end == null)
+    )
 }

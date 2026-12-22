@@ -33,7 +33,7 @@ private val QueueActionClearance = 88.dp
 internal fun QueuePage(queue: ScanQueue, settings: ScanSettings, back: () -> Unit) {
     val first = queue.items.firstOrNull { it.result != null }
     val bottomInsets = WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)
-    Page("识别队列", back, extendBehindNavigationBar = true, scrollable = false) {
+    Page("识别队列", back, scrollable = false, includeBottomSpacing = false) {
         // 队列展示顺序与拍摄顺序一致
         if (queue.items.isEmpty()) {
             Text("还没有扫描车票", Modifier.align(Alignment.Center))
@@ -152,10 +152,9 @@ private fun ReviewSheet(queue: ScanQueue, selected: ScanEntry) {
 private fun ReviewContent(entry: ScanEntry, busy: Boolean, failed: Boolean, save: (TrainTicket) -> Unit) {
     val ticket = entry.result ?: return
     var row by remember(entry) { mutableStateOf(ticket) }
-    var missingArrival by remember(entry) { mutableStateOf(entry.missingArrival) }
     var editing by remember(entry) { mutableStateOf(false) }
-    val canSave = remember(row, missingArrival) {
-        TicketDraft(row, missingArrival).valid && row.code.isNotBlank()
+    val canSave = remember(row) {
+        TicketDraft(row).valid && row.code.isNotBlank()
     }
     val photo by produceState(entry.thumb, entry) {
         // 只在核对当前车票时解码大图
@@ -177,6 +176,9 @@ private fun ReviewContent(entry: ScanEntry, busy: Boolean, failed: Boolean, save
                     Modifier.fillMaxWidth().ticketPreviewFrame(maxWidth),
                 )
             }
+            if (row.end == null) {
+                Text("未搜索到到达时间，建议手动补充", color = MaterialTheme.colorScheme.error)
+            }
             if (failed) Text("保存失败，请重试", color = MaterialTheme.colorScheme.error)
         }
         Row(
@@ -193,9 +195,8 @@ private fun ReviewContent(entry: ScanEntry, busy: Boolean, failed: Boolean, save
         }
     }
     if (editing) {
-        ReviewEditDialog(row, missingArrival, onDismiss = { editing = false }) { edited ->
+        ReviewEditDialog(row, onDismiss = { editing = false }) { edited ->
             row = edited
-            missingArrival = false
             editing = false
         }
     }
@@ -204,12 +205,11 @@ private fun ReviewContent(entry: ScanEntry, busy: Boolean, failed: Boolean, save
 @Composable
 private fun ReviewEditDialog(
     ticket: TrainTicket,
-    missingArrival: Boolean,
     onDismiss: () -> Unit,
     onConfirm: (TrainTicket) -> Unit,
 ) {
     // 仅在确认时替换预览车票，取消直接丢弃这次修改
-    val draft = remember(ticket) { TicketDraft(ticket, missingArrival) }
+    val draft = remember(ticket) { TicketDraft(ticket) }
     var code by remember(ticket) { mutableStateOf(ticket.code) }
     var type by remember(ticket) { mutableStateOf(ticket.type) }
     var order by remember(ticket) { mutableStateOf(ticket.orderId) }

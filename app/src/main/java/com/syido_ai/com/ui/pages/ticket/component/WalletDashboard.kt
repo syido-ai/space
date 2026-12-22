@@ -80,12 +80,13 @@ internal fun WalletDashboard(
     feedback: DashboardPressFeedback,
     modifier: Modifier = Modifier,
 ) {
-    val stations = remember(tickets) {
-        tickets.flatMap { listOf(it.origin.trim(), it.destination.trim()) }
+    val completedTrips = remember(tickets) { tickets.filter { it.end != null } }
+    val stations = remember(completedTrips) {
+        completedTrips.flatMap { listOf(it.origin.trim(), it.destination.trim()) }
             .filter(String::isNotEmpty).toSet().size
     }
-    val travelTime = remember(tickets) {
-        val duration = Duration.ofMillis(tickets.sumOf { ((it.end ?: it.start) - it.start).coerceAtLeast(0) })
+    val travelTime = remember(completedTrips) {
+        val duration = Duration.ofMillis(completedTrips.sumOf { (requireNotNull(it.end) - it.start).coerceAtLeast(0) })
         val hours = duration.toHours()
         val minutes = duration.toMinutes() % 60
         if (hours > 0) "${hours}时${minutes}分" else "${minutes}分"
@@ -95,7 +96,7 @@ internal fun WalletDashboard(
         // 用整宽的行程指标和两个等宽指标突出数字层级
         Column(modifier, verticalArrangement = Arrangement.spacedBy(Spacing.Small)) {
             DashboardMetric(
-                "已记录行程", tickets.size.toString(), colors.primaryContainer, colors.onPrimaryContainer,
+                "已记录行程", completedTrips.size.toString(), colors.primaryContainer, colors.onPrimaryContainer,
                 feedback.cards[0],
                 Modifier.fillMaxWidth(),
             )

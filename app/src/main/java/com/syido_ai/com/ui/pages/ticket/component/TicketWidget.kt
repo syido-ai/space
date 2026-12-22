@@ -69,9 +69,9 @@ private val TicketStationGap = 8.dp
 /** 卡包从站名行下方留白的末尾开始叠放下一张票 */
 internal val LocalTicketPeek = compositionLocalOf<(Float) -> Unit> { {} }
 private val TicketDateFormat = DateTimeFormatter.ofPattern("uuuu MM dd HH: mm", Locale.ROOT)
-private val TicketTextRuns = Regex("[\\x20-\\x7E￥]+|[^\\x20-\\x7E￥]+")
+private val TicketTextRuns = Regex("""无座|[\x20-\x7E￥]+|(?:(?!无座)[^\x20-\x7E￥])+""")
 // 保留原有的票面字形分段
-private const val TicketSerifChars = "一上下中二他优余元其功务动包卧号商多它年座开式房无票日月特硬站等级能车软选铺高￥"
+private const val TicketSerifChars = "一上下中二他优余元其功务动包卧号商多它年座开式房无新票日月特硬站空等级能调车软选铺高￥"
 private val TicketFontRuns = Regex("[A-Za-z]+|[$TicketSerifChars]+|[^A-Za-z$TicketSerifChars]+")
 private const val StationTransliteratorId = "Han-Latin; Latin-ASCII"
 
@@ -205,7 +205,8 @@ private fun TicketFace(
                                 TicketLabel("F", seatFSize)
                             }
                         } else {
-                            TicketLabel(text, if (text.first().code in 0x20..0x7E) textSize else hintSize)
+                            val size = if (text == "无座" || text.first().code in 0x20..0x7E) textSize else hintSize
+                            TicketLabel(text, size)
                         }
                     }
                 }

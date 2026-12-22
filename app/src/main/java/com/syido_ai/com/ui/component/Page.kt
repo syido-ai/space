@@ -21,6 +21,7 @@ internal fun Page(
     onBack: (() -> Unit)? = null,
     extendBehindNavigationBar: Boolean = true,
     scrollable: Boolean = true,
+    includeBottomSpacing: Boolean = true,
     content: @Composable BoxScope.() -> Unit
 ) {
     Scaffold(
@@ -48,7 +49,7 @@ internal fun Page(
             // 滚动页面把留白放进内容，避免在视口底部形成固定空带
             val body = if (scrollable) Modifier else Modifier.weight(1f, fill = false)
             Box(body.fillMaxWidth(), content = content)
-            VerticalSpacer(Spacing.Default)
+            if (includeBottomSpacing) VerticalSpacer(Spacing.Default)
             if (scrollable && extendBehindNavigationBar) {
                 Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
             }
